@@ -37,31 +37,17 @@ public class UnitTargetPathFinderImpl implements UnitTargetPathFinder {
                 occupied[position] = true;
             }
         }
+        occupied[start] = false;
         occupied[target] = false;
 
-        int[] previous = new int[CELL_COUNT];
-        Arrays.fill(previous, UNVISITED);
-        previous[start] = start;
-
-        int[] queue = new int[CELL_COUNT];
-        queue[0] = start;
-        int tail = 1;
-        for (int head = 0; head < tail; head++) {
-            int cell = queue[head];
-            if (cell == target) {
-                return reconstruct(previous, start, target);
-            }
-
-            int x = cell % WIDTH;
-            int y = cell / WIDTH;
-            for (int nextY = Math.max(0, y - 1); nextY <= Math.min(HEIGHT - 1, y + 1); nextY++) {
-                for (int nextX = Math.max(0, x - 1); nextX <= Math.min(WIDTH - 1, x + 1); nextX++) {
-                    int next = nextY * WIDTH + nextX;
-                    if (previous[next] == UNVISITED && !occupied[next]) {
-                        previous[next] = cell;
-                        queue[tail++] = next;
-                    }
-                }
+        Search fromStart = new Search(start);
+        Search fromTarget = new Search(target);
+        while (fromStart.hasFrontier() && fromTarget.hasFrontier()) {
+            int meeting = fromStart.frontierSize() <= fromTarget.frontierSize()
+                    ? fromStart.expandLayer(fromTarget, occupied)
+                    : fromTarget.expandLayer(fromStart, occupied);
+            if (meeting != UNVISITED) {
+                return reconstruct(fromStart, fromTarget, meeting);
             }
         }
         return List.of();
@@ -73,13 +59,76 @@ public class UnitTargetPathFinderImpl implements UnitTargetPathFinder {
         return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT ? y * WIDTH + x : UNVISITED;
     }
 
-    private static List<Edge> reconstruct(int[] previous, int start, int target) {
+    private static List<Edge> reconstruct(Search fromStart, Search fromTarget, int meeting) {
         List<Edge> path = new ArrayList<>();
-        for (int cell = target; cell != start; cell = previous[cell]) {
-            path.add(new Edge(cell % WIDTH, cell / WIDTH));
+        for (int cell = meeting; ; cell = fromStart.previous[cell]) {
+            path.add(edgeAt(cell));
+            if (cell == fromStart.origin) {
+                break;
+            }
         }
-        path.add(new Edge(start % WIDTH, start / WIDTH));
         Collections.reverse(path);
+
+        int cell = meeting;
+        while (cell != fromTarget.origin) {
+            cell = fromTarget.previous[cell];
+            path.add(edgeAt(cell));
+        }
         return path;
+    }
+
+    private static Edge edgeAt(int cell) {
+        return new Edge(cell % WIDTH, cell / WIDTH);
+    }
+
+    private static final class Search {
+        private final int origin;
+        private final int[] previous = new int[CELL_COUNT];
+        private final int[] queue = new int[CELL_COUNT];
+        private int head;
+        private int tail = 1;
+
+        Search(int origin) {
+            this.origin = origin;
+            Arrays.fill(previous, UNVISITED);
+            previous[origin] = origin;
+            queue[0] = origin;
+        }
+
+        boolean hasFrontier() {
+            return head < tail;
+        }
+
+        int frontierSize() {
+            return tail - head;
+        }
+
+        int expandLayer(Search other, boolean[] occupied) {
+            int layerEnd = tail;
+            while (head < layerEnd) {
+                int cell = queue[head++];
+                if (other.previous[cell] != UNVISITED) {
+                    return cell;
+                }
+
+                int x = cell % WIDTH;
+                int y = cell / WIDTH;
+                for (int nextY = Math.max(0, y - 1); nextY <= Math.min(HEIGHT - 1, y + 1); nextY++) {
+                    for (int nextX = Math.max(0, x - 1); nextX <= Math.min(WIDTH - 1, x + 1); nextX++) {
+                        int next = nextY * WIDTH + nextX;
+                        if (occupied[next] || previous[next] != UNVISITED) {
+                            continue;
+                        }
+
+                        previous[next] = cell;
+                        if (other.previous[next] != UNVISITED) {
+                            return next;
+                        }
+                        queue[tail++] = next;
+                    }
+                }
+            }
+            return UNVISITED;
+        }
     }
 }

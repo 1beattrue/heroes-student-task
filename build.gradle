@@ -1,0 +1,34 @@
+plugins {
+    id 'java'
+}
+
+sourceSets {
+    main.java.srcDirs = ['src']
+    test.java.srcDirs = ['test']
+}
+
+dependencies {
+    implementation files('libs/heroes_task_lib-1.0-SNAPSHOT.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add('-Xlint:all')
+}
+
+tasks.register('verifyProject', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'ProjectTest'
+}
+
+tasks.named('test') {
+    dependsOn verifyProject
+    exclude 'ProjectTest*.class'
+}
+
+tasks.named('jar') {
+    archiveFileName = 'heroes-student-task.jar'
+    destinationDirectory = layout.projectDirectory.dir('dist')
+}

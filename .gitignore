@@ -32,3 +32,5 @@ bin/
 
 !/dist/
 !/dist/heroes-student-task.jar
+/.gradle/
+/build/
